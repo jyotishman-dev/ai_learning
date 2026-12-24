@@ -18,4 +18,23 @@ const response = await openAiModel.invoke([
 ])
 
 
-console.log(response.text)
+const plainObjectResponse = await openAiModel.invoke([
+    {role :'system' , content :"You teach TypeScript using simple language."},
+    {role :"user", content : "What is union type"}
+
+])
+
+
+// console.log(plainObjectResponse.text)
+
+// console.log(response.text)
+
+
+
+const responseBlock = await model.invoke('Explain TypeScript interfaces')
+
+for (const block of response.contentBlocks) {
+  if (block.type === 'text') {
+    console.log(block.text)
+  }
+}
