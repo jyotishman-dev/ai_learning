@@ -31,3 +31,10 @@ const getOrder = tool(
 
   
 )
+
+
+const  response = await getOrder.invoke({
+    orderId:"BOOK-2048"
+})
+
+console.log(response)
