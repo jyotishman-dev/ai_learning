@@ -1,23 +1,19 @@
-
-import { createAgent, humanInTheLoopMiddleware, tool } from "langchain"
-
+import { createAgent, humanInTheLoopMiddleware, tool } from "langchain";
 import { z } from "zod";
-import { MemorySaver } from "@langchain/langgraph"
-import { openAiModel } from "../lib/genai"
-import { getOrder } from "../langchain_agent"
-
-
-
+import { Command, MemorySaver } from "@langchain/langgraph";
+import { openAiModel } from "../lib/genai";
+import { getOrder } from "../langchain_agent";
 
 export const issueRefund = tool(
-  async ({ orderId, refund_type }) => {
-
-    if (orderId === "BOOK-3248") {
+  async ({ orderId }) => {
+    if (orderId === "BOOK-2048") {
       return {
         orderId,
-        refund_type,
-        mode_of_payment: "UPI",
+        answer: "BOOK-2048 has been delivered.",
+        orderFound: true,
+        needsHuman: true,
         status: "REFUND INITIATED",
+        mode_of_payment: "UPI",
       };
     }
 
@@ -28,33 +24,70 @@ export const issueRefund = tool(
   },
   {
     name: "IssueRefund",
-
-    description: "Issue a refund for a customer's order",
-
+    description: "Issue a refund for a customer's order after verifying the order.",
     schema: z.object({
       orderId: z.string().describe("Customer's order ID"),
-
-      refund_type: z.enum([
-        "FULL",
-        "PARTIAL"
-      ]).describe("Type of refund requested"),
     }),
   }
 );
 
-
 const agent = createAgent({
-    model: openAiModel,
-    tools : [getOrder,issueRefund],
-    middleware:[
-        humanInTheLoopMiddleware({
-            interruptOn:{
-                getOrder : false,
-                issueRefund : {
-                    allowedDecisions :['approve','edit', 'reject']
-                }
-            }
-        })
+  model: openAiModel,
+  tools: [getOrder, issueRefund],
+  middleware: [
+    humanInTheLoopMiddleware({
+      interruptOn: {
+        getOrder: false,
+        IssueRefund: {
+          allowedDecisions: ["approve", "edit", "reject"],
+        },
+      },
+    }),
+  ],
+  checkpointer: new MemorySaver(),
+});
+
+const config = {
+  configurable: {
+    thread_id: "refund_session_1",
+  },
+};
+
+// STEP 1: Invoke agent
+const response = await agent.invoke(
+  {
+    messages: [
+      {
+        role: "user",
+        content: "I want a refund for my order BOOK-2048",
+      },
     ],
-    checkpointer : new MemorySaver()
-})
+  },
+  config
+);
+
+// STEP 2: Check for human approval
+if ((response.__interrupt__?.length ?? 0) > 0) {
+  console.log("Human approval required!");
+
+  console.log(response.__interrupt__);
+
+  // STEP 3: Resume after human approval
+  const result = await agent.invoke(
+    new Command({
+      resume: {
+        decisions: [
+          {
+            type: "approve",
+          },
+        ],
+      },
+    }),
+    config
+  );
+
+  console.log("Final response:", result.messages.at(-1));
+} else {
+  console.log("No human approval required.");
+  console.log("Agent response:", response.messages.at(-1));
+}
